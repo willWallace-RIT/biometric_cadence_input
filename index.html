@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Behavioral Biometrics Prototype — Keystroke & Mouse Telemetry</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181c26;
+      --border: #2a3142;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1050px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin: 0 0 6px 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    h2 {
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 12px 0;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .badge.rec {
+      background: rgba(239, 68, 68, 0.16);
+      color: var(--bad);
+      border-color: rgba(239, 68, 68, 0.45);
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .banner {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    button {
+      background: #232938;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      background: #2d3548;
+      border-color: var(--accent);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #081018;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #67d1fc;
+    }
+
+    .prompt-box {
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+      user-select: none;
+    }
+
+    .prompt-box span.done { color: var(--good); }
+    .prompt-box span.err { color: var(--bad); text-decoration: underline; }
+    .prompt-box span.rem { color: var(--muted); }
+
+    input[type="text"] {
+      width: 100%;
+      background: #0b0e14;
+      color: var(--text);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .progress-row {
+      display: flex;
+      gap: 6px;
+      margin: 12px 0 18px 0;
+    }
+
+    .pip {
+      flex: 1;
+      height: 8px;
+      border-radius: 4px;
+      background: #232938;
+      transition: background 0.2s;
+    }
+
+    .pip.filled { background: var(--good); }
+    .pip.active { background: var(--accent); }
+
+    canvas {
+      width: 100%;
+      height: 190px;
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .metric {
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .metric .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .metric .val {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .likelihood-box {
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 14px;
+      text-align: center;
+    }
+
+    .score-big {
+      font-family: var(--mono);
+      font-size: 2.3rem;
+      font-weight: 800;
+      color: var(--muted);
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #232938;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.15s ease-out, background 0.2s;
+    }
+
+    .log {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: #0b0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 140px;
+      overflow-y: auto;
+      margin-top: 12px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- LEFT COLUMN: INTERACTIVE CAPTURE & VERIFICATION -->
+    <div class="card">
+      <h1>
+        Behavioral Input Telemetry
+        <span id="statusBadge" class="badge">IDLE</span>
+      </h1>
+      <div class="banner">
+        <strong>Transparent Telemetry Notice:</strong> When recording is active, this page locally measures sub-millisecond keystroke timings (dwell, flight, word-boundary pauses) and pointer trajectories (velocity, path straightness, click latency) in memory only. Nothing is transmitted externally.
+      </div>
+
+      <div class="controls">
+        <button id="btnRecord" class="primary">Start Recording (6 Rounds)</button>
+        <button id="btnNextTrial" disabled>Trigger Trial Approach</button>
+        <button id="btnVerify" disabled>Switch to Verification</button>
+        <button id="btnReset">Reset All</button>
+      </div>
+
+      <h2 id="phaseTitle">Phase 1: Calibration (0 / 6 Samples)</h2>
+      <div class="progress-row" id="progressPips">
+        <div class="pip"></div><div class="pip"></div><div class="pip"></div>
+        <div class="pip"></div><div class="pip"></div><div class="pip"></div>
+      </div>
+
+      <div class="prompt-box" id="targetDisplay">
+        <span class="rem">Click "Start Recording" to begin 6 calibration rounds...</span>
+      </div>
+
+      <input
+        type="text"
+        id="inputBox"
+        placeholder="Move mouse here and type the target phrase..."
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        disabled
+      />
+
+      <div class="likelihood-box">
+        <div style="font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;">
+          User Identity Match Likelihood (Live Assessment)
+        </div>
+        <div id="likelihoodScore" class="score-big">--%</div>
+        <div class="bar-bg"><div id="likelihoodBar" class="bar-fill"></div></div>
+        <div id="likelihoodDetail" style="font-size: 0.8rem; color: var(--muted); margin-top: 8px;">
+          Complete 6 calibration rounds to build your biometric signature.
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: LIVE KINEMATICS & FINGERPRINT VECTOR -->
+    <div class="card">
+      <h2>Live Mouse Trajectory & Velocity Trail</h2>
+      <canvas id="trailCanvas" width="420" height="190"></canvas>
+
+      <div class="metric-grid">
+        <div class="metric">
+          <div class="label">Mean Key Dwell (H)</div>
+          <div class="val" id="mDwell">-- ms</div>
+        </div>
+        <div class="metric">
+          <div class="label">Mean Flight (DD)</div>
+          <div class="val" id="mFlight">-- ms</div>
+        </div>
+        <div class="metric">
+          <div class="label">Word Hesitation</div>
+          <div class="val" id="mWordPause">-- ms</div>
+        </div>
+        <div class="metric">
+          <div class="label">Mouse Straightness</div>
+          <div class="val" id="mStraight">--</div>
+        </div>
+        <div class="metric">
+          <div class="label">Peak Cursor Speed</div>
+          <div class="val" id="mSpeed">-- px/ms</div>
+        </div>
+        <div class="metric">
+          <div class="label">Box Hover-to-Click</div>
+          <div class="val" id="mHoverClick">-- ms</div>
+        </div>
+      </div>
+
+      <h2 style="margin-top: 16px;">Telemetry Feature Log</h2>
+      <div class="log" id="telemetryLog">Ready. Awaiting user consent via "Start Recording".</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const CALIBRATION_PHRASE = "the quick brown fox jumps over the lazy dog";
+      const REQUIRED_ROUNDS = 6;
+
+      const RANDOM_VERIFICATION_PHRASES = [
+        "pack my box with five dozen liquor jugs",
+        "sphinx of black quartz judge my vow",
+        "how vexingly quick daft zebras jump",
+        "waltz bad nymph for quick jigs vex",
+        "bright vixens jump dozy fowl quack",
+        "quick zephyrs blow vexing daft jim"
+      ];
+
+      // State
+      let mode = "IDLE"; // IDLE | CALIBRATING | VERIFYING
+      let roundIndex = 0;
+      let targetText = "";
+      let activeKeys = new Map();
+      let trialData = null;
+      let calibrationTrials = [];
+      let userSignature = null;
+
+      // DOM Elements
+      const statusBadge = document.getElementById("statusBadge");
+      const btnRecord = document.getElementById("btnRecord");
+      const btnNextTrial = document.getElementById("btnNextTrial");
+      const btnVerify = document.getElementById("btnVerify");
+      const btnReset = document.getElementById("btnReset");
+      const phaseTitle = document.getElementById("phaseTitle");
+      const progressPips = document.getElementById("progressPips").children;
+      const targetDisplay = document.getElementById("targetDisplay");
+      const inputBox = document.getElementById("inputBox");
+      const likelihoodScore = document.getElementById("likelihoodScore");
+      const likelihoodBar = document.getElementById("likelihoodBar");
+      const likelihoodDetail = document.getElementById("likelihoodDetail");
+      const telemetryLog = document.getElementById("telemetryLog");
+
+      const canvas = document.getElementById("trailCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function log(msg) {
+        const ts = (performance.now() / 1000).toFixed(2);
+        telemetryLog.textContent = `[${ts}s] ${msg}\n` + telemetryLog.textContent;
+      }
+
+      function setBadge(text, isRec) {
+        statusBadge.textContent = text;
+        statusBadge.className = isRec ? "badge rec" : "badge";
+      }
+
+      function newTrialBuffer(phrase) {
+        targetText = phrase;
+        activeKeys.clear();
+        trialData = {
+          phrase,
+          startTime: performance.now(),
+          mousePoints: [],      // { x, y, t }
+          mouseEnterTime: null,
+          mouseClickTime: null,
+          mouseFocused: false,
+          keyEvents: [],        // { key, code, downTime, upTime }
+          downTimestamps: [],   // { char, t }
+          wordPauses: []        // flight time into/out of spacebar (word boundary hesitation)
+        };
+        inputBox.value = "";
+        inputBox.disabled = false;
+        renderTargetOverlay();
+      }
+
+      function renderTargetOverlay() {
+        const typed = inputBox.value;
+        let doneHtml = "";
+        let errHtml = "";
+        let i = 0;
+        while (i < typed.length && i < targetText.length && typed[i] === targetText[i]) {
+          doneHtml += escapeHtml(targetText[i]);
+          i++;
+        }
+        while (i < typed.length && i < targetText.length) {
+          errHtml += escapeHtml(targetText[i]);
+          i++;
+        }
+        const remHtml = escapeHtml(targetText.slice(i));
+        targetDisplay.innerHTML =
+          `<span class="done">${doneHtml}</span>` +
+          `<span class="err">${errHtml}</span>` +
+          `<span class="rem">${remHtml}</span>`;
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      // --- MOUSE TELEMETRY CAPTURE ---
+      window.addEventListener("mousemove", (e) => {
+        if (mode === "IDLE" || !trialData) return;
+        const t = performance.now();
+        // Record approach trajectory until the user clicks into the input box
+        if (!trialData.mouseFocused) {
+          trialData.mousePoints.push({ x: e.clientX, y: e.clientY, t });
+          drawMouseTrail(trialData.mousePoints);
+        }
+      });
+
+      inputBox.addEventListener("mouseenter", () => {
+        if (!trialData || trialData.mouseFocused) return;
+        if (trialData.mouseEnterTime === null) {
+          trialData.mouseEnterTime = performance.now();
+        }
+      });
+
+      inputBox.addEventListener("mousedown", () => {
+        if (!trialData || trialData.mouseFocused) return;
+        trialData.mouseClickTime = performance.now();
+        trialData.mouseFocused = true;
+        updateLiveMetrics();
+      });
+
+      function drawMouseTrail(points) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (points.length < 2) return;
+
+        // Normalize viewport coordinates into canvas space
+        const vw = window.innerWidth || 1;
+        const vh = window.innerHeight || 1;
+
+        for (let i = 1; i < points.length; i++) {
+          const p0 = points[i - 1];
+          const p1 = points[i];
+          const dt = Math.max(1, p1.t - p0.t);
+          const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const speed = dist / dt; // px/ms
+
+          // Color encodes instantaneous cursor velocity
+          const hue = Math.max(10, Math.min(200, 200 - speed * 45));
+          ctx.strokeStyle = `hsl(${hue}, 90%, 58%)`;
+          ctx.lineWidth = Math.min(5, 1.5 + speed * 0.8);
+          ctx.beginPath();
+          ctx.moveTo((p0.x / vw) * canvas.width, (p0.y / vh) * canvas.height);
+          ctx.lineTo((p1.x / vw) * canvas.width, (p1.y / vh) * canvas.height);
+          ctx.stroke();
+        }
+      }
+
+      // --- KEYBOARD CADENCE CAPTURE ---
+      inputBox.addEventListener("keydown", (e) => {
+        if (mode === "IDLE" || !trialData) return;
+        if (e.repeat) return;
+
+        const now = performance.now();
+        const prevDown = trialData.downTimestamps[trialData.downTimestamps.length - 1];
+
+        if (prevDown) {
+          const flight = now - prevDown.t;
+          // Track hesitation specifically around word boundaries (spacebar transitions)
+          if (e.key === " " || prevDown.char === " ") {
+            trialData.wordPauses.push(flight);
+          }
+        }
+
+        trialData.downTimestamps.push({ char: e.key, t: now });
+        activeKeys.set(e.code, { key: e.key, code: e.code, downTime: now, upTime: null });
+      });
+
+      inputBox.addEventListener("keyup", (e) => {
+        if (mode === "IDLE" || !trialData) return;
+        const now = performance.now();
+        const rec = activeKeys.get(e.code);
+        if (rec) {
+          rec.upTime = now;
+          trialData.keyEvents.push(rec);
+          activeKeys.delete(e.code);
+        }
+        updateLiveMetrics();
+
+        if (mode === "VERIFYING" && userSignature) {
+          assessLiveLikelihood();
+        }
+      });
+
+      inputBox.addEventListener("input", () => {
+        if (!trialData) return;
+        renderTargetOverlay();
+
+        // Check completion of target phrase
+        if (inputBox.value === targetText) {
+          if (mode === "CALIBRATING") {
+            completeCalibrationRound();
+          } else if (mode === "VERIFYING") {
+            assessLiveLikelihood(true);
+            log(`Verification phrase completed. Final match: ${likelihoodScore.textContent}`);
+            btnNextTrial.disabled = false;
+            btnNextTrial.textContent = "New Random Phrase";
+          }
+        }
+      });
+
+      // --- FEATURE EXTRACTION ---
+      function extractFeatures(trial) {
+        // 1. Keystroke Dwell Times (H)
+        const dwells = trial.keyEvents
+          .filter((k) => k.upTime !== null && k.key.length === 1)
+          .map((k) => k.upTime - k.downTime);
+
+        // 2. Keystroke Flight Times (Down-to-Down)
+        const flights = [];
+        for (let i = 1; i < trial.downTimestamps.length; i++) {
+          const dt = trial.downTimestamps[i].t - trial.downTimestamps[i - 1].t;
+          if (dt > 0 && dt < 2000) flights.push(dt);
+        }
+
+        // 3. Word-Boundary Hesitation (max & mean pause between word chunks)
+        const wordPauseMean = mean(trial.wordPauses);
+        const wordPauseMax = trial.wordPauses.length ? Math.max(...trial.wordPauses) : wordPauseMean;
+
+        // 4. Mouse Kinematics
+        let arcLen = 0;
+        let peakSpeed = 0;
+        const pts = trial.mousePoints;
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+          const dt = Math.max(0.5, pts[i].t - pts[i - 1].t);
+          arcLen += d;
+          const spd = d / dt;
+          if (spd > peakSpeed) peakSpeed = spd;
+        }
+
+        const euclidean =
+          pts.length >= 2
+            ? Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y)
+            : 0;
+
+        const straightness = arcLen > 5 ? Math.min(1, euclidean / arcLen) : 1;
+        const hoverToClick =
+          trial.mouseEnterTime && trial.mouseClickTime
+            ? Math.max(0, trial.mouseClickTime - trial.mouseEnterTime)
+            : 120;
+
+        return {
+          dwellMean: mean(dwells) || 85,
+          dwellStd: std(dwells) || 20,
+          flightMean: mean(flights) || 140,
+          flightStd: std(flights) || 45,
+          wordPauseMean: wordPauseMean || 180,
+          wordPauseMax: wordPauseMax || 250,
+          straightness,
+          peakSpeed: peakSpeed || 1.2,
+          hoverToClick
+        };
+      }
+
+      function mean(arr) {
+        if (!arr || !arr.length) return 0;
+        return arr.reduce((a, b) => a + b, 0) / arr.length;
+      }
+
+      function std(arr) {
+        if (!arr || arr.length < 2) return 0;
+        const m = mean(arr);
+        return Math.sqrt(arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length);
+      }
+
+      function updateLiveMetrics() {
+        if (!trialData) return;
+        const f = extractFeatures(trialData);
+        document.getElementById("mDwell").textContent = `${f.dwellMean.toFixed(1)} ms`;
+        document.getElementById("mFlight").textContent = `${f.flightMean.toFixed(1)} ms`;
+        document.getElementById("mWordPause").textContent = `${f.wordPauseMean.toFixed(1)} ms`;
+        document.getElementById("mStraight").textContent = `${(f.straightness * 100).toFixed(0)}%`;
+        document.getElementById("mSpeed").textContent = `${f.peakSpeed.toFixed(2)} px/ms`;
+        document.getElementById("mHoverClick").textContent = `${f.hoverToClick.toFixed(0)} ms`;
+      }
+
+      // --- CALIBRATION & SIGNATURE MODEL ---
+      function completeCalibrationRound() {
+        const features = extractFeatures(trialData);
+        calibrationTrials.push(features);
+        roundIndex++;
+
+        for (let i = 0; i < REQUIRED_ROUNDS; i++) {
+          progressPips[i].className =
+            i < roundIndex ? "pip filled" : i === roundIndex ? "pip active" : "pip";
+        }
+
+        log(
+          `Round ${roundIndex}/${REQUIRED_ROUNDS} captured | Dwell: ${features.dwellMean.toFixed(1)}ms, Flight: ${features.flightMean.toFixed(1)}ms, WordPause: ${features.wordPauseMean.toFixed(1)}ms, MouseStraight: ${(features.straightness * 100).toFixed(0)}%`
+        );
+
+        if (roundIndex < REQUIRED_ROUNDS) {
+          phaseTitle.textContent = `Phase 1: Calibration (${roundIndex} / ${REQUIRED_ROUNDS} Samples)`;
+          inputBox.disabled = true;
+          targetDisplay.innerHTML = `<span class="rem">Click "Trigger Trial Approach" to record mouse path + round ${roundIndex + 1}...</span>`;
+          btnNextTrial.disabled = false;
+          btnNextTrial.textContent = `Trigger Round ${roundIndex + 1} Approach`;
+        } else {
+          buildUserSignature();
+          phaseTitle.textContent = `Calibration Complete (6 / 6 Samples Locked)`;
+          inputBox.disabled = true;
+          setBadge("PROFILE READY", false);
+          btnVerify.disabled = false;
+          btnNextTrial.disabled = true;
+          targetDisplay.innerHTML = `<span class="done">Biometric fingerprint created. Click "Switch to Verification" to test arbitrary text.</span>`;
+          likelihoodDetail.textContent = "Signature compiled. Ready to score arbitrary typing & mouse approach.";
+        }
+      }
+
+      function buildUserSignature() {
+        const keys = Object.keys(calibrationTrials[0]);
+        userSignature = {};
+        for (const k of keys) {
+          const vals = calibrationTrials.map((t) => t[k]);
+          userSignature[k] = {
+            mean: mean(vals),
+            // Floor standard deviation to avoid division by zero on ultra-consistent metrics
+            std: Math.max(std(vals), Math.abs(mean(vals)) * 0.14, 5)
+          };
+        }
+        log("Biometric signature compiled across 9 keystroke & mouse dimensions.");
+      }
+
+      // --- REAL-TIME IDENTITY LIKELIHOOD SCORING ---
+      function assessLiveLikelihood(isFinal = false) {
+        if (!userSignature || !trialData) return;
+        const live = extractFeatures(trialData);
+
+        // Weighted feature comparison (cadence & hesitation carry highest biometric weight)
+        const weights = {
+          dwellMean: 1.5,
+          dwellStd: 0.8,
+          flightMean: 1.8,
+          flightStd: 0.9,
+          wordPauseMean: 1.4,
+          wordPauseMax: 0.9,
+          straightness: 1.0,
+          peakSpeed: 0.9,
+          hoverToClick: 0.8
+        };
+
+        let weightedZ = 0;
+        let totalWeight = 0;
+
+        for (const [k, w] of Object.entries(weights)) {
+          const ref = userSignature[k];
+          const z = Math.abs(live[k] - ref.mean) / ref.std;
+          weightedZ += Math.min(z, 4.5) * w;
+          totalWeight += w;
+        }
+
+        const avgZ = weightedZ / totalWeight;
+        // Convert normalized Z-distance to a smooth 0-100% likelihood score
+        const likelihood = Math.max(1, Math.min(99.9, 100 * Math.exp(-0.42 * avgZ * avgZ)));
+
+        likelihoodScore.textContent = `${likelihood.toFixed(1)}%`;
+        likelihoodBar.style.width = `${likelihood}%`;
+
+        let color = "var(--good)";
+        let verdict = "High Cadence & Trajectory Match (Consistent with Calibrated User)";
+        if (likelihood < 45) {
+          color = "var(--bad)";
+          verdict = "Low Match — Significant Keystroke Cadence / Mouse Kinematics Deviation";
+        } else if (likelihood < 72) {
+          color = "var(--warn)";
+          verdict = "Moderate Match — Partial Timing Drift Detected";
+        }
+
+        likelihoodScore.style.color = color;
+        likelihoodBar.style.background = color;
+        likelihoodDetail.textContent = isFinal
+          ? `FINAL VERDICT: ${verdict} (Mean Z-Deviation: ${avgZ.toFixed(2)}σ)`
+          : `LIVE STREAM: ${verdict} (${inputBox.value.length}/${targetText.length} chars)`;
+      }
+
+      // --- BUTTON HANDLERS ---
+      btnRecord.addEventListener("click", () => {
+        mode = "CALIBRATING";
+        roundIndex = 0;
+        calibrationTrials = [];
+        userSignature = null;
+        setBadge("RECORDING TELEMETRY", true);
+        btnRecord.disabled = true;
+        btnVerify.disabled = true;
+        btnNextTrial.disabled = true;
+        progressPips[0].className = "pip active";
+        phaseTitle.textContent = `Phase 1: Calibration (0 / ${REQUIRED_ROUNDS} Samples)`;
+        log("Started 6-round calibration recording. Move mouse to input box and type.");
+        newTrialBuffer(CALIBRATION_PHRASE);
+      });
+
+      btnNextTrial.addEventListener("click", () => {
+        btnNextTrial.disabled = true;
+        if (mode === "CALIBRATING") {
+          newTrialBuffer(CALIBRATION_PHRASE);
+        } else if (mode === "VERIFYING") {
+          const randomPhrase =
+            RANDOM_VERIFICATION_PHRASES[
+              Math.floor(Math.random() * RANDOM_VERIFICATION_PHRASES.length)
+            ];
+          likelihoodScore.textContent = "--%";
+          likelihoodScore.style.color = "var(--muted)";
+          likelihoodBar.style.width = "0%";
+          newTrialBuffer(randomPhrase);
+          log(`Loaded arbitrary verification text: "${randomPhrase}"`);
+        }
+      });
+
+      btnVerify.addEventListener("click", () => {
+        mode = "VERIFYING";
+        setBadge("LIVE VERIFICATION", true);
+        phaseTitle.textContent = "Phase 2: Arbitrary Text Verification";
+        btnVerify.disabled = true;
+        btnNextTrial.disabled = true;
+        const randomPhrase =
+          RANDOM_VERIFICATION_PHRASES[
+            Math.floor(Math.random() * RANDOM_VERIFICATION_PHRASES.length)
+          ];
+        log(`Switched to Verification Mode. Target: "${randomPhrase}"`);
+        newTrialBuffer(randomPhrase);
+      });
+
+      btnReset.addEventListener("click", () => {
+        mode = "IDLE";
+        roundIndex = 0;
+        calibrationTrials = [];
+        userSignature = null;
+        trialData = null;
+        setBadge("IDLE", false);
+        btnRecord.disabled = false;
+        btnNextTrial.disabled = true;
+        btnVerify.disabled = true;
+        inputBox.value = "";
+        inputBox.disabled = true;
+        phaseTitle.textContent = "Phase 1: Calibration (0 / 6 Samples)";
+        for (let i = 0; i < REQUIRED_ROUNDS; i++) progressPips[i].className = "pip";
+        targetDisplay.innerHTML = `<span class="rem">Click "Start Recording" to begin 6 calibration rounds...</span>`;
+        likelihoodScore.textContent = "--%";
+        likelihoodScore.style.color = "var(--muted)";
+        likelihoodBar.style.width = "0%";
+        likelihoodDetail.textContent = "Complete 6 calibration rounds to build your biometric signature.";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        log("Session reset. All in-memory telemetry cleared.");
+      });
+    })();
+  </script>
+</body>
+</html>
